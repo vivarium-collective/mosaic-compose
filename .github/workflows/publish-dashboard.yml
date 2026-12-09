@@ -80,14 +80,6 @@ jobs:
       # scripts/sync-workspace-workflows.py. Add workspace-specific steps
       # (e.g. simulator system-dep installs) between these markers; the
       # rest of this file is regenerated from viva-template.
-      - name: Ensure the publish CLI is present (latest dashboard main)
-        # uv.lock may pin a vivarium-workbench commit predating the publish CLI;
-        # force current main so `vivarium-workbench-publish` exists.
-        # --refresh-package: setup-uv caches uv's git clone of @main, so without this
-        # uv reuses a STALE cached commit and republishes a pre-merge bundle while
-        # the run stays green. Force a re-fetch of the tip.
-        run: uv pip install --refresh-package vivarium-workbench --reinstall-package vivarium-workbench "vivarium-workbench @ git+https://github.com/vivarium-collective/vivarium-workbench.git@main"
-
       # <<< workspace-local <<<
       - uses: actions/checkout@v4
         with:
@@ -117,6 +109,16 @@ jobs:
         # found in registry" banner. Install the foundations extra so the real
         # composites register; fallbacks keep the build green if it can't resolve.
         run: uv sync --extra dev --extra foundations || uv sync --extra dev || uv sync
+
+      - name: Ensure the publish CLI is present (latest dashboard main)
+        # uv.lock may pin a vivarium-workbench commit predating the publish CLI;
+        # force current main so `vivarium-workbench-publish` exists. Must run AFTER
+        # Install uv + the workspace checkout (it was mis-ordered before checkout in
+        # the #30 template re-stamp, which broke every publish with "uv: command not found").
+        # --refresh-package: setup-uv caches uv's git clone of @main, so without this
+        # uv reuses a STALE cached commit and republishes a pre-merge bundle while
+        # the run stays green. Force a re-fetch of the tip.
+        run: uv pip install --refresh-package vivarium-workbench --reinstall-package vivarium-workbench "vivarium-workbench @ git+https://github.com/vivarium-collective/vivarium-workbench.git@main"
 
       - name: Resolve publish target
         # SUBPATH (default) vs CUSTOM DOMAIN (gh-pages root + CNAME), chosen by the
