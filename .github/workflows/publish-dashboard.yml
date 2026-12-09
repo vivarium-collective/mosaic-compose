@@ -78,7 +78,16 @@ jobs:
         run: uv python install 3.12.9
 
       - name: Install dependencies (incl. vivarium-workbench)
-        run: uv sync --extra dev || uv sync
+        # Workspace divergence from the viva-template default (`uv sync --extra dev
+        # || uv sync`): mosaic's composites are backed by the [foundations] engines
+        # (viva-tellurium / viva-munk) in mosaic-compose-sim's own [foundations]
+        # extra. Without them the engine-backed composites can't import, so the
+        # published registry can't resolve them and every such study shows a
+        # "composite not found in registry" banner. Install the foundations extra
+        # so the real composites register. Fallbacks keep the build green if the
+        # extra ever fails to resolve. (Provenance stamp intentionally kept — the
+        # drift guard compares the stamp to upstream, not the local body.)
+        run: uv sync --extra dev --extra foundations || uv sync --extra dev || uv sync
 
       - name: Ensure the publish CLI is present (latest dashboard main)
         # uv.lock may pin a vivarium-workbench commit predating the publish CLI;
