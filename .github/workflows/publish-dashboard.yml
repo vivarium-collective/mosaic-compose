@@ -8,7 +8,7 @@
 # re-scaffolding, or by copying the current source from
 #   vivarium-collective/viva-template/template/.github/workflows/<template>
 # template: publish-dashboard.yml
-# sha256: 79ce17545d0cd4721f2d44af1b944bc93c8c51fb6445c89201928f727e8eeeae
+# sha256: c7eec2785c0e2cc84b559ecc13762e7df14263837611d6aec915ca1f2f25d70d
 # <<< viva-template-provenance <<<
 
 name: Publish read-only workbench
@@ -52,6 +52,13 @@ on:
       - 'workspace/**'
       - 'scripts/publish_dashboard.sh'
       - '.github/workflows/publish-dashboard.yml'
+      # Dependency / config changes alter the published bundle too (enabled
+      # plugins, the pinned workbench that bakes them, locked versions), so
+      # republish on these as well — otherwise they need a manual
+      # `gh workflow run publish-dashboard.yml` to take effect.
+      - 'workspace.yaml'
+      - 'pyproject.toml'
+      - 'uv.lock'
   workflow_dispatch:
 
 concurrency:
@@ -75,12 +82,6 @@ jobs:
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
     steps:
-      # >>> workspace-local >>>
-      # Repo-local CI steps preserved across viva-template syncs by
-      # scripts/sync-workspace-workflows.py. Add workspace-specific steps
-      # (e.g. simulator system-dep installs) between these markers; the
-      # rest of this file is regenerated from viva-template.
-      # <<< workspace-local <<<
       - uses: actions/checkout@v4
         with:
           # Workspaces commonly vendor ecosystem deps as git submodules under
@@ -100,25 +101,19 @@ jobs:
         run: uv python install 3.12.9
 
       - name: Install dependencies (incl. vivarium-workbench)
-        # WORKSPACE DIVERGENCE from the viva-template install line (kept through
-        # template syncs — re-apply `--extra foundations` after any future sync):
-        # mosaic's composites are backed by the [foundations] engines
-        # (viva-tellurium / viva-munk) in mosaic-compose-sim's [foundations] extra.
-        # Without them the engine-backed composites can't import, the published
-        # registry can't resolve them, and every such study shows a "composite not
-        # found in registry" banner. Install the foundations extra so the real
-        # composites register; fallbacks keep the build green if it can't resolve.
-        run: uv sync --extra dev --extra foundations || uv sync --extra dev || uv sync
+        run: uv sync --extra dev || uv sync
 
+      # >>> workspace-local >>>
       - name: Ensure the publish CLI is present (latest dashboard main)
-        # uv.lock may pin a vivarium-workbench commit predating the publish CLI;
-        # force current main so `vivarium-workbench-publish` exists. Must run AFTER
-        # Install uv + the workspace checkout (it was mis-ordered before checkout in
-        # the #30 template re-stamp, which broke every publish with "uv: command not found").
-        # --refresh-package: setup-uv caches uv's git clone of @main, so without this
-        # uv reuses a STALE cached commit and republishes a pre-merge bundle while
-        # the run stays green. Force a re-fetch of the tip.
+        # Force the latest vivarium-workbench so the published bundle matches the
+        # always-latest hub frontend (plugins baked, current snapshot format).
+        # --refresh-package: setup-uv caches uv's git clone of @main, so without
+        # it a stale cached commit is reinstalled. Load-bearing where the default
+        # install does not pull vivarium-workbench (e.g. viva-biogears-studies
+        # keeps it in a separate extra). MUST run after Install dependencies so uv
+        # is on PATH (the workflow-sync previously mis-anchored it before setup-uv).
         run: uv pip install --refresh-package vivarium-workbench --reinstall-package vivarium-workbench "vivarium-workbench @ git+https://github.com/vivarium-collective/vivarium-workbench.git@main"
+      # <<< workspace-local <<<
 
       - name: Resolve publish target
         # SUBPATH (default) vs CUSTOM DOMAIN (gh-pages root + CNAME), chosen by the
